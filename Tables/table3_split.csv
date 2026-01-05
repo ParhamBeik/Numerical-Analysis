@@ -1,0 +1,4 @@
+Dataset,Positive,Negative,Total
+Training set,216,31,247
+Testing set,54,8,62
+Total,270,39,309

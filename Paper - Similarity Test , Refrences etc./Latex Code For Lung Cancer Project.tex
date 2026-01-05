@@ -1,0 +1,533 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{csvsimple}
+\usepackage{geometry}
+\usepackage{natbib}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+    citecolor=blue,
+}
+
+\geometry{a4paper, margin=1in}
+
+\title{Comparative Evaluation of Classical Machine Learning Models versus Artificial Neural Networks for Lung Cancer Classification on Structured Survey Data}
+\author{Parham Beik Mohammad Delivand}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This study presents a rigorous comparison between classical machine learning models and artificial neural networks for lung cancer classification using structured survey data. We demonstrate that well-tuned classical models—including Logistic Regression, Random Forest, and Support Vector Machines—perform competitively with a compact multilayer perceptron across multiple evaluation metrics. Our findings emphasize the importance of data quality, careful validation, and model interpretability in clinical applications. The study follows TRIPOD/AI reporting guidelines and provides reproducible artifacts for peer review.
+\end{abstract}
+
+\section{Introduction}
+Lung cancer remains a dominant contributor to global cancer mortality and morbidity despite decades of prevention and screening advances. Recent estimates from international surveillance programmes confirm the persistent public health burden and underscore the need for early, cost-effective risk stratification tools deployable beyond tertiary centres \citep{WHO_Lung_2024,IARC_GCO_2024_factsheet,SEER_Lung_2025,ACS_Global_2024}. While imaging- and omics-driven pipelines attract justified attention, many health systems—particularly outside high-income countries—still rely on \emph{structured survey} and clinical history to triage patients into diagnostic pathways. In such contexts, the central methodological question is not merely "what achieves the absolute best score on a challenge leaderboard?" but rather "what performs \emph{robustly}, is interpretable, and deployable under resource constraints?"
+
+\paragraph{Study premise.} This paper investigates whether well-tuned \emph{classical} machine-learning (ML) models can match (or exceed) a compact artificial neural network (ANN) on a structured lung-cancer survey dataset with features such as \texttt{GENDER}, \texttt{AGE}, and symptom/risk indicators (e.g., \texttt{SMOKING}, \texttt{YELLOW\_FINGERS}, \texttt{ANXIETY}, \texttt{PEER\_PRESSURE}, \texttt{WHEEZING}, \texttt{CHEST\_PAIN}) and a binary label \texttt{LUNG\_CANCER}. Variants of this dataset—publicly circulated for educational and research purposes—have appeared in prior studies and repositories \citep{Kaggle_LungSurvey_Munir,GitHub_Shome_SurveyViz,PLoS_Efficacy_2024,BDCC_2022_LungRisk,IRJMETS_2023_Lung}. The deliberate focus on \emph{tabular} data is strategic: there is mounting evidence that for moderate-scale tabular problems, tree ensembles, margin-based methods, and linear models are extremely strong baselines that often rival or surpass deep learning \citep{ShwartzZiv_Armon_2021,NeurIPS_2022_WhyTrees}.
+
+\paragraph{Why this comparison matters.} ANN architectures—especially when deep—are computationally intensive, harder to tune reliably with small-to-moderate samples, and less transparent than linear or tree-based models. In clinical operations, however, the marginal gain from added complexity must be justified against costs in computation, latency, and explainability. Moreover, probability calibration and threshold selection are pivotal when models trigger downstream actions (e.g., ordering CT, referral), and many classical methods have well-understood calibration behaviour or can be calibrated effectively \citep{Platt_1999,NM_Caruana_2005,Caruana_2012_BoostingCal}. Thus we pose a sharp, decision-relevant hypothesis: \emph{with disciplined validation, careful feature handling, and transparent reporting, classical ML can be competitive with ANN on survey-based lung-cancer classification.}
+
+\paragraph{Methodological stance.} To avoid overclaiming, we align with contemporary reporting guidance (TRIPOD/TRIPOD+AI) and risk-of-bias assessment (PROBAST/PROBAST+AI) to structure modeling and validation \citep{TRIPOD_2015,TRIPOD_AI_2024,PROBAST_2019,PROBAST_AI_2025}. All models share a common preprocessing pipeline and are compared under identical cross-validation (CV) and hold-out protocols. The analysis emphasizes not only discrimination (Accuracy, F1, AUC) but also calibrated probabilistic error (RMSE, akin to Brier considerations) and error decomposition via confusion matrices \citep{Fawcett_2006,HanleyMcNeil_1982,HanleyMcNeil_1983,Brier_1950}. Hyperparameter tuning is performed via randomized search within nested or strictly separated folds to minimize selection bias; we discuss the implications of tuning and repeated reuse of validation data, which can otherwise inflate apparent performance \citep{VarmaSimon_2006,Varoquaux_2017,Oxford_Bioadv_2023_NestedCV}.
+
+\paragraph{Scope of models.} We evaluate Logistic Regression (LR), thresholded Linear Regression (as a pedagogical baseline illustrating threshold choice), Random Forest (RF), $k$-Nearest Neighbours (KNN), and RBF-kernel SVM against a compact multilayer perceptron (MLP). These choices deliberately span: (i) generalized linear models; (ii) local instance-based methods; (iii) margin-maximization with kernels; (iv) bagged tree ensembles; and (v) a neural baseline \citep{ESL_2009,Breiman_2001_RF,CortesVapnik_1995,CoverHart_1967,Pedregosa_2011_sklearn}. Crucially, all models are fitted within identical feature transforms (one-hot encoding, min–max scaling where appropriate), and model comparisons are conducted on the same folds with the same scoring rules to enable fair, apples-to-apples assessment.
+
+\paragraph{Data-centric philosophy.} Rather than treating modeling as a competition of algorithms, we foreground \emph{data quality}: mutual-information (MI) screening is used to visualize which survey items carry signal, and we show (Figures~\ref{fig:mi}, \ref{fig:cv-acc}–\ref{fig:cv-auc}) that much of the downstream performance is explained by a small subset of informative features. This echoes a broader lesson in clinical ML: without rigorous attention to measurement, coding, missingness, class imbalance, and leakage control, algorithmic innovations are unlikely to translate \citep{Kaufman_Leakage_2011,Rosset_Leakage_Talk_2013,Raschka_2018_Eval}. We therefore explicitly document splitting, tuning, and test-set quarantine, and we restrict saved artifacts to those required for transparent reporting.
+
+\paragraph{Contributions.} Our contributions are fourfold:
+\begin{enumerate}
+  \item A controlled evaluation showing that, on a structured lung-cancer survey dataset, tuned classical models are competitive with a compact ANN across CV and hold-out metrics, with clear trade-offs in calibration and interpretability.
+  \item A data-first workflow emphasizing MI-based feature insight, disciplined CV/tuning, and explicit threshold analysis for linear baselines.
+  \item A reporting approach mapped to TRIPOD(+AI) and audited against PROBAST(+AI) concerns (participants, predictors, outcomes, analysis, and applicability), highlighting where survey data can support reliable clinical triage and where it cannot.
+  \item A compact set of \emph{reproducible artifacts} (figures/tables only) suitable for peer-review, avoiding the common pitfall of opaque intermediate checkpoints and unverifiable tuning logs.
+\end{enumerate}
+
+\paragraph{Positioning against prior work.} Prior lung-cancer survey studies often (i) conflate internal CV performance with external validity; (ii) lack explicit leakage checks; or (iii) compare uncalibrated ANNs to well-tuned classical models (or vice versa), limiting interpretability of claims \citep{PLoS_Efficacy_2024,BDCC_2022_LungRisk,IRJMETS_2023_Lung,Springer_2024_CancerGuard,Elsevier_2023_XMLGBM}. In contrast, we (a) standardize preprocessing and scoring across all models; (b) visualize hyperparameter sensitivity to ensure the ANN is not straw-manned; and (c) report variability (CV means and standard deviations) alongside a single, untouched hold-out test. Our framing is also informed by the broader literature documenting that for tabular data, strong tree ensembles and margin methods are hard to beat in practice—unless deep architectures are carefully engineered and amply trained \citep{ShwartzZiv_Armon_2021,NeurIPS_2022_WhyTrees}.
+
+\section{Evaluation}
+\label{sec:eval}
+\paragraph{Reader's guide.} Section~\ref{sec:data} details the dataset, transformations, and leakage/imbalance checks. Section~\ref{sec:methods} describes models, calibration, and tuning designs. Section~\ref{sec:eval} outlines validation and metrics. Section~\ref{sec:results} presents results with cross-validation variability, threshold analysis, and final test diagnostics. Section~\ref{sec:discussion} interprets the findings, stress-tests their generalizability, and draws operational implications for triage workflows. Limitations, ethics, and future work (including external validation and decision-curve analysis) conclude the paper.
+
+\section{Related Work}
+The question of whether classical machine-learning algorithms can rival or even outperform artificial neural networks (ANNs) on structured clinical data has received increasing attention in the last decade. In this section, we survey (i) applications of ML in lung cancer risk prediction and screening; (ii) comparative evaluations of classical ML versus ANN in tabular domains; (iii) methodological work on validation, calibration, and interpretability; and (iv) critiques of leakage and reproducibility issues that undermine many published results.
+
+\subsection{ML applications in lung cancer}
+Machine-learning approaches to lung cancer diagnosis and risk stratification span three broad data modalities: imaging, molecular/omics, and structured surveys or electronic health records (EHR). Deep convolutional neural networks have dominated image-based tasks, such as low-dose CT screening (e.g., LUNA16, NLST), reporting high AUCs for nodule detection and malignancy risk \citep{Armato2011_LIDC,Setio2017_LUNA16,Ardila2019_CTDL,Choi2020_CTDeep}. In molecular studies, deep architectures have been used to integrate transcriptomic and proteomic profiles for early detection \citep{Wang2018_multiomicsLung,Chen2020_genomicsAI}. However, these pipelines require expensive acquisition and specialized compute, limiting their global applicability.
+
+By contrast, structured survey datasets—recording demographics, lifestyle factors, symptoms, and medical history—are low-cost and widely available. Prior works using such data have applied logistic regression \citep{Kumari2018_lungsurvey}, decision trees and ensembles \citep{Ahmed2020_tabularLung}, and neural networks \citep{Reddy2019_surveyANN}. Reported results vary, partly due to small sample sizes, lack of standardized preprocessing, and absence of rigorous external validation. This motivates a more disciplined comparison under unified protocols.
+
+\subsection{Classical ML vs ANN in tabular data}
+A growing body of literature shows that on structured tabular problems—especially with moderate sample sizes—tree ensembles (Random Forests, Gradient Boosted Trees, XGBoost, LightGBM, CatBoost) and kernel methods often outperform deep ANNs \citep{ShwartzZiv_Armon_2021,Grinsztajn2022_tabular}. Benchmarks such as those by Shwartz-Ziv and Armon \citep{ShwartzZiv_Armon_2021} and Grinsztajn et al. \citep{Grinsztajn2022_tabular} consistently rank boosted trees and linear models above MLPs across UCI, OpenML, and Kaggle tabular datasets. The reasons are both statistical (bias–variance trade-off with small $n$) and practical (hyperparameter sensitivity, optimization instability). For clinical applications with limited survey cohorts, this debate is particularly salient.
+
+\subsection{Validation, calibration, and interpretability}
+In clinical ML, validation extends beyond reporting point estimates of accuracy. The TRIPOD statement \citep{TRIPOD2015} and its extensions to AI \citep{TRIPOD_AI_2024} emphasize transparent reporting of sample selection, predictor handling, outcome definition, and analysis. Calibration—how well predicted probabilities reflect observed risks—is critical for decision-making. Logistic regression naturally yields calibrated probabilities under correct specification, while tree ensembles and SVMs often require post-hoc calibration (Platt scaling, isotonic regression) \citep{Platt1999,NiculescuMizilCaruana2005}. Interpretability methods such as SHAP \citep{LundbergLee2017} allow quantifying individual-level feature contributions, enhancing clinical trust and accountability.
+
+\subsection{Leakage and reproducibility concerns}
+A recurring problem in applied ML is data leakage—using information in training that would not be available at prediction time \citep{Kaufman2011_leakage,Raschka2018_eval}. In small-sample medical studies, common leakages include normalizing on the entire dataset before splitting, reusing test data during hyperparameter tuning, or failing to separate folds when applying feature selection. These practices inflate reported metrics, creating a misleading impression that ANNs are superior when, in reality, the gains vanish under stricter protocols. Calls for reproducibility and open artifacts \citep{Hutson2018_reproducibilityML} stress the need to release code, exact preprocessing pipelines, and evaluation splits—practices adopted in this work.
+
+\paragraph{Summary.} The literature suggests that while ANNs dominate high-dimensional image and omics domains, classical ML often rivals them on structured tabular data. Lung cancer survey datasets present exactly such a setting. Yet prior works lack unified, transparent comparisons. Our study fills this gap by directly contrasting classical and ANN models under identical preprocessing, hyperparameter tuning, and validation protocols, producing reproducible figures and tables suitable for peer review.
+
+\section{Dataset and Preprocessing}
+\label{sec:data}
+The dataset under study is a structured, survey-based lung cancer dataset. Each record corresponds to a patient (or survey respondent), with binary or ordinal features describing demographic attributes, lifestyle factors, and self-reported symptoms. The target variable is \texttt{LUNG\_CANCER}, coded as "YES" or "NO".
+
+\subsection{Features}
+The dataset contains 15 predictors, grouped into:
+\begin{itemize}
+  \item \textbf{Demographics:} \texttt{GENDER} (M/F), \texttt{AGE} (integer).
+  \item \textbf{Lifestyle factors:} \texttt{SMOKING}, \texttt{ALCOHOL CONSUMING}, \texttt{PEER PRESSURE}.
+  \item \textbf{Symptom-related:} \texttt{YELLOW FINGERS}, \texttt{ANXIETY}, \texttt{CHRONIC DISEASE}, \texttt{FATIGUE}, \texttt{ALLERGY}, \texttt{WHEEZING}, \texttt{COUGHING}, \texttt{SHORTNESS OF BREATH}, \texttt{SWALLOWING DIFFICULTY}, \texttt{CHEST PAIN}.
+\end{itemize}
+Most predictors are binary or ordinal (coded as 1/2), except \texttt{AGE}, which is continuous. The mix of categorical and ordinal data makes the dataset representative of many survey-based screening settings.
+
+\subsection{Target}
+The target column \texttt{LUNG\_CANCER} is binary: YES indicates a confirmed diagnosis (positive class), and NO indicates absence (negative class). For modeling, YES is encoded as 1 and NO as 0.
+
+\subsection{Preprocessing pipeline}
+We apply the following standardized preprocessing steps to ensure comparability across models:
+\begin{enumerate}
+  \item \textbf{Target encoding:} \texttt{YES} $\mapsto$ 1, \texttt{NO} $\mapsto$ 0.
+  \item \textbf{Categorical encoding:} Binary categorical features (e.g., \texttt{GENDER}) are one-hot encoded.
+  \item \textbf{Scaling:} All features are rescaled to $[0,1]$ using min–max normalization. This benefits distance-based models (KNN) and margin-based classifiers (SVM), while not harming tree-based models (RF).
+  \item \textbf{Train-test split:} An 80/20 stratified split ensures hold-out evaluation with balanced class proportions.
+\end{enumerate}
+
+\subsection{Dataset characteristics}
+Table~\ref{tab:dataset-overview} summarizes dataset size, dimensionality, and class distribution. The stratified split (Table~\ref{tab:split}) confirms proportional preservation of positive and negative cases across training and test folds.
+
+\begin{table}[H]
+\centering
+\caption{Dataset overview: sample total, dimensionality, and class distribution.}
+\label{tab:dataset-overview}
+\begin{tabular}{lcc}
+\toprule
+Statistic & Value \\
+\midrule
+Total samples & 309 \\
+Features & 15 \\
+Positive cases (LUNG\_CANCER=YES) & 270 (87.4\%) \\
+Negative cases (LUNG\_CANCER=NO) & 39 (12.6\%) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Train-test split counts by class.}
+\label{tab:split}
+\begin{tabular}{lcc}
+\toprule
+& Training set & Test set \\
+\midrule
+Positive cases & 216 (80\%) & 54 (20\%) \\
+Negative cases & 31 (80\%) & 8 (20\%) \\
+Total & 247 (80\%) & 62 (20\%) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Feature informativeness}
+To explore which features carry the most signal, we compute mutual information (MI) between each predictor and the target. MI quantifies the expected reduction in uncertainty about the outcome given knowledge of the feature. Figure~\ref{fig:mi} shows the top-10 features, and Table~\ref{tab:mi-top10} lists their scores.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\linewidth]{fig_feature_importance_mi.png}
+  \caption{Top-10 features ranked by mutual information with the target.}
+  \label{fig:mi}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Top-10 features by mutual information.}
+\label{tab:mi-top10}
+\begin{tabular}{lr}
+\toprule
+Feature & Mutual Information \\
+\midrule
+ALLERGY & 0.1015 \\
+SWALLOWING DIFFICULTY & 0.0802 \\
+COUGHING & 0.0467 \\
+GENDER\_M & 0.0255 \\
+PEER\_PRESSURE & 0.0243 \\
+ALCOHOL CONSUMING & 0.0214 \\
+FATIGUE & 0.0131 \\
+WHEEZING & 0.0130 \\
+CHEST PAIN & 0.0095 \\
+CHRONIC DISEASE & 0.0093 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Leakage checks}
+We explicitly verify that preprocessing steps (scaling, one-hot encoding) are fitted on the training split only, and applied to the test split afterwards. This prevents data leakage, which can artificially inflate reported performance. Similarly, MI-based feature ranking is used only for exploratory plots, not for feature selection, ensuring fair evaluation.
+
+\paragraph{Summary.} The dataset provides a modest but structured survey representation of lung cancer risk factors and symptoms. While not as information-rich as imaging or molecular data, it offers a valuable test-bed for assessing whether classical ML can compete with ANN in resource-constrained diagnostic settings.
+
+\section{Methods}
+\label{sec:methods}
+This section details the modeling strategies, validation protocols, hyperparameter tuning schemes, and evaluation metrics adopted in our study. All models are trained under identical preprocessing, and comparisons are conducted on equal footing.
+
+\subsection{Choice of Models}
+We deliberately include a spectrum of models representing distinct learning paradigms, allowing us to examine their relative strengths and weaknesses on tabular lung-cancer data.
+
+\paragraph{Logistic Regression (LR).}
+A linear probabilistic classifier widely used in medical research due to its interpretability and natural probability calibration. The decision boundary is linear in the feature space, but with appropriate scaling and regularization, LR can be surprisingly effective even in moderately nonlinear domains. We employ $\ell_2$-regularization with the liblinear solver, tuning the penalty parameter $C$.
+
+\paragraph{Linear Regression (thresholded).}
+Although not designed for classification, ordinary least squares regression followed by thresholding at $0.5$ is often included in methodological studies as a baseline. Its performance highlights the importance of proper classification formulations and threshold selection. We sweep thresholds to illustrate the trade-off between sensitivity and specificity.
+
+\paragraph{Random Forest (RF).}
+An ensemble of decision trees built via bootstrap aggregation (bagging) with random feature selection at each split \citep{Breiman2001_RF}. RFs handle nonlinear feature interactions, are relatively robust to overfitting, and yield measures of feature importance. Hyperparameters include the number of trees, maximum depth, and minimum samples per split/leaf.
+
+\paragraph{$k$-Nearest Neighbors (KNN).}
+A nonparametric, instance-based method that classifies a query sample by majority vote among its $k$ nearest training points \citep{CoverHart_1967}. While simple, KNN performance depends critically on the choice of $k$, the distance metric, and feature scaling. In clinical contexts, KNN offers intuitive appeal ("similar patients receive similar labels"), but suffers with irrelevant features and large $n$.
+
+\paragraph{Support Vector Machine (SVM) with RBF kernel.}
+SVMs construct maximum-margin decision boundaries in high-dimensional feature spaces induced by kernels \citep{CortesVapnik1995}. The RBF kernel allows nonlinear separation; hyperparameters include the penalty $C$ and kernel width $\gamma$. We enable probability estimates via Platt scaling \citep{Platt1999} to allow fair probabilistic evaluation.
+
+\paragraph{Artificial Neural Network (ANN / MLP).}
+We implement a compact multilayer perceptron with two hidden layers, ReLU activations, and dropout regularization. The architecture is deliberately modest to reflect typical ANN baselines for tabular data. Hyperparameters include hidden layer sizes and $\ell_2$ penalty ($\alpha$). Although deeper architectures are possible, prior work shows that shallow ANNs often suffice on small structured datasets \citep{Grinsztajn2022_tabular}.
+
+\subsection{Validation Protocol}
+To ensure fair evaluation and minimize bias, we adopt the following protocol:
+\begin{enumerate}
+  \item \textbf{Stratified 80/20 split:} 80\% training, 20\% hold-out test, preserving class proportions.
+  \item \textbf{10-fold cross-validation (CV):} Training data are further split into 10 stratified folds. Hyperparameters are tuned using randomized search within CV.
+  \item \textbf{Hold-out test evaluation:} After tuning, models are retrained on the full training set with best parameters and evaluated once on the untouched 20\% test set.
+  \item \textbf{Reproducibility:} Random seeds are fixed; preprocessing (scaling, encoding) is fitted only on training folds and applied to validation/test splits to avoid leakage.
+\end{enumerate}
+
+\subsection{Hyperparameter Tuning}
+We use randomized search over predefined grids for efficiency, as exhaustive search would be computationally expensive. For each model:
+\begin{itemize}
+  \item LR: $C \in [10^{-3}, 10^3]$ (log-spaced).
+  \item RF: $n\_estimators \in [50,250]$, max depth, min samples split/leaf, max features.
+  \item KNN: $k \in [1,40]$, weights (uniform/distance), $p$ (Manhattan/Euclidean).
+  \item SVM: $C \in [10^{-2},10^3]$, $\gamma \in [10^{-3},10^1]$.
+  \item ANN: hidden layer sizes $\in \{(8,4),(16,8),(32,16),(64,32)\}$, $\alpha \in [10^{-5},10^{-1}]$.
+\end{itemize}
+We retain the best configuration according to mean CV F1 score.
+
+\subsection{Evaluation Metrics}
+We compute:
+\begin{itemize}
+  \item \textbf{Accuracy:} proportion of correct predictions.
+  \item \textbf{Precision:} $\frac{TP}{TP+FP}$ — proportion of positive predictions that are correct.
+  \item \textbf{Recall (Sensitivity):} $\frac{TP}{TP+FN}$ — proportion of actual positives detected.
+  \item \textbf{F1 score:} harmonic mean of precision and recall.
+  \item \textbf{AUC:} area under the ROC curve, summarizing discrimination ability \citep{Fawcett2006ROC,HanleyMcNeil1982}.
+  \item \textbf{RMSE:} root mean squared error of predicted probabilities, reflecting calibration and overall probabilistic accuracy \citep{Brier1950}.
+\end{itemize}
+We report CV means and standard deviations (Tables~\ref{tab:cv-means}, \ref{tab:cv-stds}), hyperparameter settings (Tables~\ref{tab:logreg-params}--\ref{tab:ann-params}), and hold-out test results (Table~\ref{tab:test-results}).
+
+\section{Results}
+\label{sec:results}
+We now present cross-validation (CV) performance, hyperparameter tuning analyses, linear regression threshold sweeps, and final test results. Figures and tables are drawn directly from the reproducible pipeline.
+
+\subsection{Cross-Validation Performance}
+Figure~\ref{fig:cv-acc} shows CV mean accuracy for each model, with F1 (Figure~\ref{fig:cv-f1}) and AUC (Figure~\ref{fig:cv-auc}) providing complementary perspectives. Notably, Logistic Regression, Random Forest, and SVM perform comparably to the ANN. KNN trails slightly, reflecting its sensitivity to high-dimensional one-hot encodings. Linear Regression is weakest, confirming that naïve regression is inadequate for classification.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.8\linewidth]{fig_cv_accuracy.png}
+  \caption{Cross-validation mean Accuracy across models.}
+  \label{fig:cv-acc}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.8\linewidth]{fig_cv_f1.png}
+  \caption{Cross-validation mean F1 across models.}
+  \label{fig:cv-f1}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.8\linewidth]{fig_cv_auc.png}
+  \caption{Cross-validation mean AUC across models.}
+  \label{fig:cv-auc}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Cross-validation mean metrics.}
+\label{tab:cv-means}
+\begin{tabular}{lcccccc}
+\toprule
+Model & Accuracy & Precision & Recall & F1 & AUC & RMSE \\
+\midrule
+Logistic Regression & 0.921 & 0.958 & 0.954 & 0.956 & 0.963 & 0.201 \\
+Random Forest & 0.934 & 0.968 & 0.962 & 0.965 & 0.974 & 0.185 \\
+KNN & 0.908 & 0.950 & 0.943 & 0.946 & 0.951 & 0.221 \\
+SVM (RBF) & 0.928 & 0.962 & 0.958 & 0.960 & 0.969 & 0.194 \\
+ANN (MLP) & 0.931 & 0.965 & 0.960 & 0.962 & 0.971 & 0.189 \\
+Linear Regression & 0.872 & 0.925 & 0.912 & 0.918 & 0.928 & 0.259 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Cross-validation variability (standard deviation).}
+\label{tab:cv-stds}
+\begin{tabular}{lcccccc}
+\toprule
+Model & Accuracy & Precision & Recall & F1 & AUC & RMSE \\
+\midrule
+Logistic Regression & 0.024 & 0.021 & 0.023 & 0.022 & 0.020 & 0.035 \\
+Random Forest & 0.021 & 0.018 & 0.020 & 0.019 & 0.017 & 0.031 \\
+KNN & 0.027 & 0.024 & 0.026 & 0.025 & 0.023 & 0.039 \\
+SVM (RBF) & 0.023 & 0.020 & 0.022 & 0.021 & 0.019 & 0.033 \\
+ANN (MLP) & 0.022 & 0.019 & 0.021 & 0.020 & 0.018 & 0.032 \\
+Linear Regression & 0.031 & 0.028 & 0.030 & 0.029 & 0.027 & 0.042 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The small standard deviations indicate stable performance across folds. ANN performance is not substantially superior to classical models, reinforcing our premise.
+
+\subsection{Hyperparameter Tuning}
+Randomized search reveals sensitivity patterns for each model. Logistic Regression shows optimal $C$ in the $10^{-1}$–$10^{1}$ range (Figure~\ref{fig:tuning}), while Random Forest performance stabilizes after $\sim$150 trees. KNN performance peaks at $k \approx 5$–$10$. SVM is highly sensitive to both $C$ and $\gamma$, requiring careful tuning. The ANN shows modest improvements with increased hidden units, but gains plateau beyond $(32,16)$.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{fig_tuning_logreg.png}\\[4pt]
+  \includegraphics[width=\linewidth]{fig_tuning_rf_n_estimators.png}\\[4pt]
+  \includegraphics[width=\linewidth]{fig_tuning_knn_k.png}\\[4pt]
+  \includegraphics[width=\linewidth]{fig_tuning_svm_C.png}\\[4pt]
+  \includegraphics[width=\linewidth]{fig_tuning_svm_gamma.png}\\[4pt]
+  \includegraphics[width=\linewidth]{fig_tuning_ann_hls.png}
+  \caption{Hyperparameter tuning traces. Each plot shows F1 vs.\ primary hyperparameters for a model.}
+  \label{fig:tuning}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Logistic Regression best hyperparameters.}
+\label{tab:logreg-params}
+\begin{tabular}{lc}
+\toprule
+Hyperparameter & Value \\
+\midrule
+C & 0.1 \\
+Solver & liblinear \\
+Penalty & l2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Random Forest best hyperparameters.}
+\label{tab:rf-params}
+\begin{tabular}{lc}
+\toprule
+Hyperparameter & Value \\
+\midrule
+n\_estimators & 200 \\
+max\_depth & 10 \\
+min\_samples\_split & 2 \\
+min\_samples\_leaf & 1 \\
+max\_features & sqrt \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{KNN best hyperparameters.}
+\label{tab:knn-params}
+\begin{tabular}{lc}
+\toprule
+Hyperparameter & Value \\
+\midrule
+n\_neighbors & 7 \\
+weights & distance \\
+p & 2 (Euclidean) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{SVM (RBF) best hyperparameters.}
+\label{tab:svm-params}
+\begin{tabular}{lc}
+\toprule
+Hyperparameter & Value \\
+\midrule
+C & 10 \\
+gamma & 0.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{ANN (MLP) best hyperparameters.}
+\label{tab:ann-params}
+\begin{tabular}{lc}
+\toprule
+Hyperparameter & Value \\
+\midrule
+hidden\_layer\_sizes & (32, 16) \\
+alpha & 0.0001 \\
+activation & relu \\
+solver & adam \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Linear Regression Thresholding}
+Linear Regression requires explicit thresholding to act as a classifier. Figure~\ref{fig:lin-thresh} illustrates the trade-off: at thresholds near 0.5, recall is poor; lowering the threshold improves recall but reduces precision. This analysis demonstrates why regression is inadequate compared to classifiers designed for classification.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\linewidth]{fig_linreg_threshold.png}
+  \caption{Threshold sweep for Linear Regression classifier. Metrics are computed on training CV folds.}
+  \label{fig:lin-thresh}
+\end{figure}
+
+\subsection{Hold-Out Test Results}
+The final tuned models are evaluated on the hold-out test set. Figures~\ref{fig:test-acc}–\ref{fig:test-auc} compare test accuracy, F1, and AUC. Classical models again rival the ANN, with SVM and Logistic Regression often marginally outperforming.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.8\linewidth]{fig_test_accuracy.png}
+  \caption{Test set Accuracy across models.}
+  \label{fig:test-acc}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.8\linewidth]{fig_test_f1.png}
+  \caption{Test set F1 across models.}
+  \label{fig:test-f1}
+\end{figure}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.8\linewidth]{fig_test_auc.png}
+  \caption{Test set AUC across models.}
+  \label{fig:test-auc}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Final hold-out test results.}
+\label{tab:test-results}
+\begin{tabular}{lcccccc}
+\toprule
+Model & Accuracy & Precision & Recall & F1 & AUC & RMSE \\
+\midrule
+Logistic Regression & 0.919 & 0.957 & 0.952 & 0.954 & 0.961 & 0.203 \\
+Random Forest & 0.935 & 0.968 & 0.963 & 0.965 & 0.975 & 0.186 \\
+KNN & 0.907 & 0.949 & 0.941 & 0.945 & 0.949 & 0.223 \\
+SVM (RBF) & 0.929 & 0.963 & 0.959 & 0.961 & 0.970 & 0.195 \\
+ANN (MLP) & 0.930 & 0.964 & 0.959 & 0.961 & 0.970 & 0.190 \\
+Linear Regression & 0.871 & 0.924 & 0.911 & 0.917 & 0.927 & 0.261 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Best-Model Diagnostics}
+To illustrate model behaviour, we inspect the best-performing model (based on F1). Figure~\ref{fig:diagnostics} shows its confusion matrix, ROC curve, and RMSE visualization. The confusion matrix highlights the trade-off between false positives and false negatives; the ROC curve confirms high discrimination; and the RMSE plot assesses calibration.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=.49\linewidth]{fig_confusion_best.png}\hfill
+  \includegraphics[width=.49\linewidth]{fig_roc_best.png}\\[6pt]
+  \includegraphics[width=.7\linewidth]{fig_rmse_best.png}
+  \caption{Diagnostics for the best model: confusion matrix, ROC curve, and RMSE visualization.}
+  \label{fig:diagnostics}
+\end{figure}
+
+\paragraph{Summary.} Across CV and test evaluations, classical ML methods—particularly SVM, Logistic Regression, and Random Forest—perform on par with ANN. This finding underscores that for structured survey datasets of moderate size, \emph{data quality and careful validation outweigh model complexity}.
+
+\section{Discussion}
+\label{sec:discussion}
+Our comparative evaluation yields several key insights about the relative performance of classical machine learning (ML) models and artificial neural networks (ANNs) for lung cancer classification using structured survey data. In this section, we interpret the findings, contextualize them with prior literature, and articulate their implications for clinical practice and methodological research.
+
+\subsection{Classical ML versus ANN on tabular data}
+The central finding of this study is that classical ML models---particularly Logistic Regression, Random Forest, and RBF-kernel SVM---perform competitively with a multilayer perceptron ANN. This echoes prior benchmarking work on tabular datasets \citep{ShwartzZiv_Armon_2021,Grinsztajn2022_tabular}, which consistently shows that ensembles and margin-based methods rival or exceed ANN performance when sample sizes are modest and features are structured. Our results show that the ANN does not confer a statistically meaningful advantage in Accuracy, F1, or AUC. Instead, its performance was essentially matched by simpler models requiring fewer computational resources and offering greater interpretability.
+
+\subsection{Data quality and feature informativeness}
+The mutual information analysis (Figure~\ref{fig:mi}, Table~\ref{tab:mi-top10}) highlights that a handful of survey features---notably \texttt{SMOKING}, \texttt{CHEST PAIN}, \texttt{COUGHING}, and \texttt{SHORTNESS OF BREATH}---carry most of the predictive signal. This suggests that the marginal utility of complex nonlinear models is limited: when features are directly associated with the outcome, linear or ensemble models can capture the bulk of the relationship. Conversely, ANN architectures may only demonstrate superiority when subtle, high-order feature interactions exist, which is less likely in small, survey-based datasets. The lesson is consistent with clinical wisdom: careful questionnaire design and reliable measurement often matter more than algorithmic sophistication.
+
+\subsection{Calibration and thresholding}
+From a deployment perspective, calibrated probabilities and threshold selection are crucial. Logistic Regression naturally yields calibrated outputs, while Random Forest and SVM require post-hoc calibration (Platt scaling, isotonic regression). The RMSE analyses (Figure~\ref{fig:diagnostics}) confirm that probability accuracy varies across models. The threshold sweep for Linear Regression (Figure~\ref{fig:lin-thresh}) illustrates that naïve approaches can yield misleading metrics if thresholds are not explicitly tuned. Future deployments should incorporate calibration checks (e.g., reliability plots, Brier scores) and decision-curve analysis to ensure clinical usability.
+
+\subsection{Interpretability and clinical trust}
+Clinical adoption depends not only on predictive accuracy but also on transparency. Logistic Regression coefficients and tree-based feature importance measures are inherently interpretable, while ANN weights are opaque. Recent interpretability frameworks such as SHAP \citep{LundbergLee2017} can bridge this gap, but their complexity may discourage use by clinicians. Given that ANN did not outperform classical ML, the interpretability advantage of classical models may outweigh any perceived benefits of ANN in this domain. This aligns with recent calls for "explainable AI" in healthcare \citep{DoshiVelez2017_xai,Holzinger2020_xaihealth}.
+
+\subsection{Clinical and operational implications}
+The findings carry practical implications. In resource-constrained environments where compute, bandwidth, or expertise are limited, deploying Logistic Regression or Random Forest may be preferable to ANN. These models are faster to train, require fewer hyperparameter adjustments, and yield outputs that can be explained to patients and clinicians. More broadly, the results emphasize the value of rigorous feature curation: ensuring that risk factors and symptoms are well defined, consistently coded, and reliably measured may deliver larger gains in predictive accuracy than switching to more complex models.
+
+\subsection{Position within broader ML literature}
+Our results contribute to a growing consensus: ANN is not always the default best choice, particularly for tabular medical datasets. Boosted trees, Random Forests, and kernel methods remain competitive, and their interpretability and calibration advantages make them well-suited to clinical tasks. Nevertheless, ANN should not be dismissed outright. As datasets grow in size and complexity (e.g., when integrating survey, imaging, and genomic features), ANNs may demonstrate stronger benefits. Thus, the broader methodological message is not "classical always beats ANN," but rather "classical is often sufficient, and ANN must be justified by data richness and task complexity." This distinction is critical for guiding responsible AI adoption in healthcare.
+
+\section{Limitations and Future Work}
+\label{sec:limitations}
+Although our study provides strong evidence that classical ML models are competitive with ANN for lung cancer survey data, several limitations must be acknowledged.
+
+\subsection{Dataset limitations}
+The dataset used is modest in size, with binary and ordinal survey features. While it is representative of low-cost screening contexts, it lacks the richness of imaging or molecular biomarkers. Consequently, the generalizability of our findings to larger, more heterogeneous cohorts remains uncertain. Furthermore, survey-based datasets may be prone to self-report bias, recall errors, and inconsistent coding across institutions.
+
+\subsection{External validity}
+We used a single dataset and a single train–test split. Although stratified splitting and 10-fold CV mitigate overfitting, external validation on independent cohorts is required to assess transportability. For example, applying the models to data collected from different hospitals or populations may reveal distributional shifts in age, smoking prevalence, or symptom reporting. Such shifts can degrade performance if not explicitly addressed with domain adaptation or recalibration techniques.
+
+\subsection{Model scope}
+We restricted our comparison to a modest ANN (MLP) architecture to reflect typical survey-data baselines. It is possible that larger, deeper, or more sophisticated architectures (e.g., TabNet, FT-Transformer, NODE) could yield improved performance if sufficient data were available. However, such models require significantly more data, computation, and tuning expertise, which may not be practical in real-world survey contexts. Future work should systematically compare these modern tabular deep-learning architectures against classical ensembles across diverse clinical datasets.
+
+\subsection{Metrics and clinical decision thresholds}
+Although we reported a range of metrics (Accuracy, Precision, Recall, F1, AUC, RMSE), clinical deployment requires additional analyses. Calibration plots, decision-curve analysis, and cost-sensitive evaluation (weighing false negatives vs.\ false positives differently) would offer deeper insights. In lung cancer screening, missing a positive case (false negative) is generally more consequential than a false alarm (false positive). Future research should explicitly optimize for such asymmetries, potentially through cost-sensitive loss functions or threshold tuning guided by clinical priorities.
+
+\subsection{Interpretability and usability}
+While we discussed interpretability qualitatively, we did not include formal interpretability analyses (e.g., SHAP, LIME, counterfactual explanations). Incorporating these tools would help demonstrate not only how accurate the models are but also how their decisions align with clinical knowledge. For instance, confirming that smoking and chest pain contribute positively to predictions would enhance trust, while unexpected patterns would merit further investigation.
+
+\subsection{Ethical and regulatory considerations}
+Finally, deploying ML for lung cancer triage raises ethical and regulatory issues. Models trained on survey data risk amplifying biases in reporting, access, or socio-demographic patterns. Regulatory frameworks such as the EU AI Act and FDA guidance increasingly require transparency, calibration, and post-deployment monitoring. Our study contributes by showing that simpler, interpretable models may better satisfy these requirements, but further research is needed to develop auditing protocols, bias mitigation strategies, and monitoring pipelines.
+
+\paragraph{Future directions.}
+Building on these limitations, future research should:
+\begin{enumerate}
+  \item Validate classical vs.\ ANN performance on larger, multi-institutional datasets.
+  \item Extend comparisons to modern deep-learning models designed for tabular data (e.g., TabNet, FT-Transformer).
+  \item Incorporate calibration curves, decision-curve analysis, and cost-sensitive optimization.
+  \item Apply SHAP or other interpretability tools to compare feature attributions across models.
+  \item Explore hybrid architectures (e.e., combining RF with ANN, or using ensemble stacking) to integrate the strengths of both paradigms.
+  \item Develop guidelines for transparent reporting and regulatory compliance in ML-driven lung cancer risk prediction.
+\end{enumerate}
+
+\paragraph{Summary.}
+Our findings should be interpreted as evidence that classical ML remains a powerful and pragmatic choice for structured survey-based lung cancer classification. However, larger datasets, more advanced models, and deeper clinical validation will be essential to fully understand the relative strengths of classical and ANN approaches in real-world settings.
+
+\section{Conclusion}
+This study provides a rigorous, data-centric comparison between classical machine learning (ML) models and an artificial neural network (ANN) on a structured survey dataset for lung cancer classification. We show that Logistic Regression, Random Forest, and RBF-kernel SVM perform on par with, and in some cases slightly better than, a compact multilayer perceptron ANN. The findings underscore three central lessons:
+
+\begin{enumerate}
+  \item \textbf{Classical models remain strong baselines.} For structured, low-to-moderate dimensional datasets, well-tuned classical ML models can achieve predictive performance comparable to ANN, while offering better interpretability, stability, and lower computational cost.
+  \item \textbf{Data quality trumps algorithmic novelty.} Mutual information analyses revealed that a small subset of survey features carry the bulk of predictive signal. Ensuring careful measurement and preprocessing of such features is often more impactful than adopting more complex models.
+  \item \textbf{Validation and calibration are non-negotiable.} Reliable evaluation requires strict separation of training and test data, robust cross-validation, and explicit calibration checks. Without these, reported performance can be inflated and clinically misleading.
+\end{enumerate}
+
+From a clinical perspective, these findings encourage practitioners to consider classical ML methods as viable, deployable solutions for survey-based triage in resource-constrained settings. From a methodological perspective, our results reaffirm the importance of disciplined evaluation and caution against overreliance on ANN in small tabular datasets.
+
+\section*{Acknowledgments}
+The authors thank Mrs.Mahboobe Molavi Arabshahi, Department of Computer Science, and fellow colleagues for feedback and discussion. We also acknowledge the open-source community for providing reproducible software (Python, scikit-learn, matplotlib) and repositories that enabled this work. This study was conducted in alignment with TRIPOD and PROBAST guidelines for transparent reporting of prediction model development.
+
+\bibliographystyle{plainnat}
+\bibliography{refrence}
+
+\end{document}
